@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars and adjust. Defaults in variables.tf already
+# work for a demo, so this file is optional.
+#   cp terraform.tfvars.example terraform.tfvars
+
+aws_region   = "ap-south-1"
+environment  = "dev"
+cluster_name = "ecommerce-eks"
+
+# Cheapest demo sizing:
+node_instance_types = ["t3.medium"]
+node_desired_size   = 2
+single_nat_gateway  = true
