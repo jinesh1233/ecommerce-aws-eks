@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShopKart — E-Commerce on AWS EKS</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7fb; color: #1a1a2e; }
+    header { background: #232f3e; color: #ff9900; padding: 1rem 2rem; }
+    header h1 { margin: 0; font-size: 1.5rem; }
+    header p { margin: .25rem 0 0; color: #ddd; font-size: .9rem; }
+    main { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+    .card { background: #fff; border-radius: 8px; padding: 1rem; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    .card h3 { margin: .25rem 0; }
+    .price { color: #067d62; font-weight: 700; }
+    button { background: #ff9900; border: 0; border-radius: 6px; padding: .5rem 1rem; cursor: pointer; font-weight: 600; }
+    #status { margin: 1rem 0; font-size: .9rem; color: #555; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ShopKart</h1>
+    <p>Microservices demo — UI · Cart (Java) · Orders (Java) · Catalog (Go + MySQL) · Checkout (Node.js + Redis) on AWS EKS</p>
+  </header>
+  <main>
+    <div id="status">Loading products from catalog service…</div>
+    <div class="grid" id="products"></div>
+  </main>
+  <script>
+    // The NGINX Ingress routes /api/catalog to the catalog service.
+    // When running this page standalone (no ingress), the fetch fails
+    // gracefully and sample data is shown instead.
+    const sample = [
+      { id: 1, name: "Wireless Headphones", price: 2999, category: "Electronics" },
+      { id: 2, name: "Mechanical Keyboard", price: 4499, category: "Electronics" },
+      { id: 3, name: "Running Shoes", price: 1999, category: "Fashion" }
+    ];
+    function render(items) {
+      document.getElementById("products").innerHTML = items.map(p => `
+        <div class="card">
+          <small>${p.category}</small>
+          <h3>${p.name}</h3>
+          <p class="price">₹${p.price}</p>
+          <button onclick="addToCart(${p.id})">Add to Cart</button>
+        </div>`).join("");
+    }
+    async function addToCart(id) {
+      try {
+        const r = await fetch("/api/cart/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId: id, quantity: 1 })
+        });
+        document.getElementById("status").textContent =
+          r.ok ? `Product ${id} added to cart.` : "Cart service returned an error.";
+      } catch (e) {
+        document.getElementById("status").textContent =
+          "Cart service not reachable (running UI standalone?).";
+      }
+    }
+    fetch("/api/catalog/products")
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(data => {
+        document.getElementById("status").textContent = "Products loaded from catalog service.";
+        render(data.products || data);
+      })
+      .catch(() => {
+        document.getElementById("status").textContent =
+          "Catalog service not reachable — showing sample data.";
+        render(sample);
+      });
+  </script>
+</body>
+</html>
