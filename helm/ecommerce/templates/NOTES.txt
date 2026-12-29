@@ -1,0 +1,16 @@
+E-Commerce deployed to namespace "{{ .Release.Namespace }}".
+
+Check everything is running:
+  kubectl get pods,svc,ingress -n {{ .Release.Namespace }}
+
+Get the public URL (wait 2-3 min for the AWS load balancer):
+  kubectl get ingress ecommerce -n {{ .Release.Namespace }}
+
+Health checks once the ALB/NLB hostname is ready:
+  curl http://<INGRESS-HOST>/health
+  curl http://<INGRESS-HOST>/api/catalog/products
+  curl http://<INGRESS-HOST>/api/catalog/health
+  curl http://<INGRESS-HOST>/api/checkout/health
+
+Reminder: EKS + NAT gateway + nodes bill hourly. Run
+`terraform destroy` in ../../terraform when you are done demoing.
