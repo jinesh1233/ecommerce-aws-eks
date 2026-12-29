@@ -1,0 +1,1 @@
+{"description":"Checkout microservice (Node.js, zero dependencies) for EKS e-commerce demo","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"checkout-service","scripts":{"start":"node server.js"},"version":"1.0.0"}
