@@ -1,0 +1,130 @@
+# =============================================================================
+# E-Commerce Helm values
+#
+# BEFORE DEPLOYING, replace every CHANGE_ME / placeholder below:
+#   1. image.repository  -> your ECR URLs (terraform output ecr_repository_urls)
+#      Format: <AWS_ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/ecommerce/<service>
+#   2. image.tag         -> the tag you pushed (prefer git SHA over "latest")
+#   3. secrets.*         -> real passwords, OR better: set secrets.create=false
+#      and create the Secret from AWS Secrets Manager via External Secrets
+#      Operator / Secrets Store CSI Driver so no password lives in Git.
+# =============================================================================
+
+imagePullPolicy: IfNotPresent
+
+services:
+  ui:
+    enabled: true
+    replicaCount: 2
+    image:
+      repository: CHANGE_ME_AWS_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/ecommerce/ui
+      tag: "latest"
+    port: 8080
+    env: {}
+    resources:
+      requests: { cpu: "50m", memory: "64Mi" }
+      limits: { cpu: "250m", memory: "128Mi" }
+
+  cart:
+    enabled: true
+    replicaCount: 2
+    image:
+      repository: CHANGE_ME_AWS_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/ecommerce/cart
+      tag: "latest"
+    port: 8080
+    env: {}
+    resources:
+      requests: { cpu: "100m", memory: "256Mi" }
+      limits: { cpu: "500m", memory: "512Mi" }
+
+  orders:
+    enabled: true
+    replicaCount: 2
+    image:
+      repository: CHANGE_ME_AWS_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/ecommerce/orders
+      tag: "latest"
+    port: 8080
+    env: {}
+    resources:
+      requests: { cpu: "100m", memory: "256Mi" }
+      limits: { cpu: "500m", memory: "512Mi" }
+
+  catalog:
+    enabled: true
+    replicaCount: 2
+    image:
+      repository: CHANGE_ME_AWS_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/ecommerce/catalog
+      tag: "latest"
+    port: 8080
+    # Non-secret config as plain env; MYSQL_PASSWORD comes from the Secret.
+    env:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_USER: catalog_user
+      MYSQL_DB: catalog
+    resources:
+      requests: { cpu: "50m", memory: "64Mi" }
+      limits: { cpu: "250m", memory: "256Mi" }
+
+  checkout:
+    enabled: true
+    replicaCount: 2
+    image:
+      repository: CHANGE_ME_AWS_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/ecommerce/checkout
+      tag: "latest"
+    port: 8080
+    # Non-secret config as plain env; REDIS_PASSWORD comes from the Secret.
+    env:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    resources:
+      requests: { cpu: "50m", memory: "64Mi" }
+      limits: { cpu: "250m", memory: "256Mi" }
+
+# --- Backing services (in-cluster for the demo) ------------------------------
+# Production alternative: Amazon RDS for MySQL + Amazon ElastiCache for Redis,
+# then set mysql.enabled/redis.enabled=false and point MYSQL_HOST/REDIS_HOST
+# at the AWS endpoints. The application env-var wiring does not change.
+mysql:
+  enabled: true
+  image: mysql:8.0
+  database: catalog
+  user: catalog_user
+  persistence:
+    # Needs the EBS CSI driver + a StorageClass on EKS. Left off by default
+    # so the demo runs anywhere; data is lost when the pod restarts.
+    enabled: false
+    size: 5Gi
+    storageClassName: ""
+  resources:
+    requests: { cpu: "100m", memory: "256Mi" }
+    limits: { cpu: "500m", memory: "512Mi" }
+
+redis:
+  enabled: true
+  image: redis:7-alpine
+  resources:
+    requests: { cpu: "50m", memory: "64Mi" }
+    limits: { cpu: "250m", memory: "256Mi" }
+
+# --- Secrets ------------------------------------------------------------------
+# WARNING: placeholder passwords. Never commit real secrets to Git.
+# Real setup: AWS Secrets Manager + External Secrets Operator, then
+# secrets.create=false and secrets.existingSecret=<name it creates>.
+secrets:
+  create: true
+  existingSecret: ""
+  mysqlRootPassword: "CHANGE_ME_mysql_root_password"
+  mysqlPassword: "CHANGE_ME_mysql_password"
+  redisPassword: "CHANGE_ME_redis_password"
+
+# --- Ingress (requires NGINX Ingress Controller installed on the cluster) -----
+ingress:
+  enabled: true
+  className: nginx
+  host: ""          # e.g. shop.example.com — leave empty to match any host
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod   # uncomment for TLS
+  tls:
+    enabled: false
+    secretName: ecommerce-tls
