@@ -1,0 +1,63 @@
+# CI: build + vulnerability-scan all 5 images on every push/PR.
+# On push to main, also push to ECR using GitHub OIDC (no long-lived
+# AWS keys in GitHub secrets — create an IAM role that trusts GitHub's
+# OIDC provider, then set the two repository VARIABLES below):
+#   Settings -> Secrets and variables -> Actions -> Variables:
+#     AWS_ROLE_ARN   arn:aws:iam::<ACCOUNT_ID>:role/github-actions-ecr
+#     AWS_REGION     ap-south-1
+name: CI - Build, Scan, Push to ECR
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write   # required for AWS OIDC login
+
+jobs:
+  build-scan-push:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ui, cart, orders, catalog, checkout]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t ecommerce/${{ matrix.service }}:${{ github.sha }} services/${{ matrix.service }}
+
+      - name: Scan image with Trivy (fail on CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: ecommerce/${{ matrix.service }}:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+
+      - name: Configure AWS credentials via OIDC (main branch only)
+        if: github.event_name == 'push' && vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+
+      - name: Push to ECR (main branch only)
+        if: github.event_name == 'push' && vars.AWS_ROLE_ARN != ''
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "${AWS_REGION}" \
+            | docker login --username AWS --password-stdin "${REGISTRY}"
+          docker tag ecommerce/${{ matrix.service }}:${{ github.sha }} \
+            "${REGISTRY}/ecommerce/${{ matrix.service }}:${{ github.sha }}"
+          docker tag ecommerce/${{ matrix.service }}:${{ github.sha }} \
+            "${REGISTRY}/ecommerce/${{ matrix.service }}:latest"
+          docker push "${REGISTRY}/ecommerce/${{ matrix.service }}:${{ github.sha }}"
+          docker push "${REGISTRY}/ecommerce/${{ matrix.service }}:latest"
