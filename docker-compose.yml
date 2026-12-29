@@ -1,0 +1,67 @@
+# Run the whole stack locally WITHOUT AWS (free!) to test before deploying.
+#   docker compose up --build
+#   UI:       http://localhost:8081
+#   Catalog:  http://localhost:8084/health   (also /products)
+#   Cart:     http://localhost:8082/health
+#   Orders:   http://localhost:8083/health
+#   Checkout: http://localhost:8085/health
+# Stop with: docker compose down -v
+services:
+  ui:
+    build: ./services/ui
+    ports: ["8081:8080"]
+
+  cart:
+    build: ./services/cart
+    ports: ["8082:8080"]
+
+  orders:
+    build: ./services/orders
+    ports: ["8083:8080"]
+
+  catalog:
+    build: ./services/catalog
+    ports: ["8084:8080"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_USER: catalog_user
+      MYSQL_DB: catalog
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-CHANGE_ME_mysql_password}"
+    depends_on:
+      - mysql
+
+  checkout:
+    build: ./services/checkout
+    ports: ["8085:8080"]
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-CHANGE_ME_redis_password}"
+    depends_on:
+      - redis
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: catalog
+      MYSQL_USER: catalog_user
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-CHANGE_ME_mysql_password}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-CHANGE_ME_mysql_root_password}"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-CHANGE_ME_redis_password}"]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  mysql-data:
+  redis-data:
