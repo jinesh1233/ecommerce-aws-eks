@@ -1,0 +1,62 @@
+# NGINX Ingress — routes traffic to the 5 microservices.
+#
+# Use EITHER this file (plain kubectl path) OR the Helm chart's ingress
+# template (helm/ecommerce/templates/ingress.yaml) — not both.
+#
+# Prerequisite: NGINX Ingress Controller installed on the cluster:
+#   helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+#   helm install ingress-nginx ingress-nginx/ingress-nginx \
+#     --namespace ingress-nginx --create-namespace
+# The controller provisions an AWS Load Balancer in the public subnets.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ecommerce
+  namespace: ecommerce
+  labels:
+    app.kubernetes.io/part-of: ecommerce
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+spec:
+  ingressClassName: nginx
+  rules:
+    # No host = match any hostname (use the load balancer DNS name directly).
+    # For a real domain, add:  host: shop.example.com   and point DNS at the LB.
+    - http:
+        paths:
+          - path: /api/cart
+            pathType: Prefix
+            backend:
+              service:
+                name: cart
+                port:
+                  number: 80
+          - path: /api/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: orders
+                port:
+                  number: 80
+          - path: /api/catalog
+            pathType: Prefix
+            backend:
+              service:
+                name: catalog
+                port:
+                  number: 80
+          - path: /api/checkout
+            pathType: Prefix
+            backend:
+              service:
+                name: checkout
+                port:
+                  number: 80
+          # Catch-all last: everything else goes to the UI.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  number: 80
