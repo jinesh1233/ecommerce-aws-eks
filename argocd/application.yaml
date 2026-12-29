@@ -1,0 +1,47 @@
+# ArgoCD Application — GitOps continuous delivery for the e-commerce app.
+#
+# BEFORE APPLYING, change repoURL to YOUR GitHub repository.
+# ArgoCD watches that repo: any commit to the Helm chart (e.g. a new
+# image tag from CI) is automatically synced to the cluster.
+#
+# Install ArgoCD first (see README), then:
+#   kubectl apply -f argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ecommerce
+  namespace: argocd
+  finalizers:
+    # Deleting the Application also deletes the deployed resources.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # TODO: replace with your repo, e.g.
+    # https://github.com/jinesh-kumar-behera/ecommerce-aws-eks.git
+    repoURL: https://github.com/CHANGE_ME_GITHUB_USERNAME/ecommerce-aws-eks.git
+    targetRevision: main
+    path: helm/ecommerce
+    helm:
+      valueFiles:
+        - values.yaml
+      # Image tags can be overridden here by CI instead of editing
+      # values.yaml, e.g.:
+      # parameters:
+      #   - name: services.ui.image.tag
+      #     value: "a1b2c3d"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ecommerce
+  syncPolicy:
+    automated:
+      prune: true      # delete resources removed from Git
+      selfHeal: true   # revert manual kubectl changes back to Git state
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
